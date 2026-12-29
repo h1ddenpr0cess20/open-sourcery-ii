@@ -177,4 +177,5 @@ export const DIRECTED = Object.freeze([
   ['duke', 'Thank you. One needs that', 'relieved'],
   ['donor', 'For *me?* From them?', 'moved'],
   ['tibb', 'But soft! What light', 'theatrical'],
+  ['patch', 'Nix?', 'calling out'], ['patch', 'Quant—', 'calling out'], ['mosquitoking', 'eeee', 'high whine'],
 ]);
