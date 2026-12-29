@@ -1,4 +1,5 @@
-/** Everything one hears, made on the spot: plucked strings, a flute, bowed strings, bells, drums, and the noises paint makes. */
+/** Everything one hears, made on the spot: plucked strings, a flute, bowed strings, bells, a choir, drums, and the noises paint makes. The strings, bells, voices, drums and the room are the engine's (audio/instruments.js); until they have been worked out, and wherever they can't be, simpler ones stand in. */
+import { has, STEP, TAKES } from './instruments.js';
 import { SCALES, SONGS } from './songs.js';
 
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
@@ -10,6 +11,12 @@ export function read(tune) {
 }
 export const pitch = (key, scale, deg, sharp = 0) => { const S = SCALES[scale], o = Math.floor(deg / 7), step = ((deg % 7) + 7) % 7; const s = S[step]; return key + o * 12 + (sharp === 1 && SCALES[scale] !== SCALES.major && step === 6 && s === 11 ? 11 : s + sharp); };
 
+/** Where each of them sits, left to right. */
+const SEAT = { pluck: -0.28, harp: 0.3, low: -0.08, bass: 0, flute: 0.16, reed: -0.2, fiddle: -0.24, cello: 0.24, strings: 0.1, horn: 0.2, snare: 0.06, tap: 0.26 };
+/** What each is heard through, and how loud it is beside what stood in for it. */
+const BODY = { pluck: 'lute', harp: 'lute', low: 'lute', bass: 'bass', fiddle: 'fiddle', cello: 'cello', strings: 'cello' };
+const LOUD = { pluck: 1.12, harp: 0.8, low: 1.75, bass: 3.6, choir: 1.05, bell: 0.8, drum: 1.6, snare: 0.45, tap: 2 };
+
 export class Audio {
   constructor() { this.volume = { music: 0.7, sound: 0.8 }; this.song = null; this.wanted = null; this.voices = 0; }
   /** Only a gesture may start it. */
@@ -18,9 +25,28 @@ export class Audio {
     const c = this.c; this.out = c.createDynamicsCompressor(); this.out.threshold.value = -14; this.out.ratio.value = 5; this.out.connect(c.destination); this.music = c.createGain(); this.fx = c.createGain(); this.music.connect(this.out); this.fx.connect(this.out);
     const long = 2.6, n = Math.floor(c.sampleRate * long), ir = c.createBuffer(2, n, c.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); let lp = 0; for (let i = 0; i < n; i++) { const t = i / n; lp += ((Math.random() * 2 - 1) - lp) * (0.55 - 0.45 * t); d[i] = lp * (1 - t) ** 3.2; } } this.verb = c.createConvolver(); this.verb.buffer = ir; const wet = c.createGain(); wet.gain.value = 0.55; this.verb.connect(wet); wet.connect(this.out);
     this.musicVerb = c.createGain(); this.musicVerb.gain.value = 0.42; this.music.connect(this.musicVerb); this.musicVerb.connect(this.verb); this.fxVerb = c.createGain(); this.fxVerb.gain.value = 0.3; this.fx.connect(this.fxVerb); this.fxVerb.connect(this.verb);
-    const w = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = w.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this.white = w; this.strings = new Map(); this.level(); if (this.wanted) { const s = this.wanted; this.wanted = null; this.play(s); } this.timer = setInterval(() => this.ahead(), 110);
+    const w = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = w.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this.white = w; this.strings = new Map(); this.hire(); this.level(); if (this.wanted) { const s = this.wanted; this.wanted = null; this.play(s); } this.timer = setInterval(() => this.ahead(), 110);
   }
   level() { if (!this.c) return; this.music.gain.setTargetAtTime(this.volume.music * 0.42, this.c.currentTime, 0.1); this.fx.gain.setTargetAtTime(this.volume.sound * 1.7, this.c.currentTime, 0.05); }
+  /** Sends for the band. */
+  hire() {
+    this.made = new Map(); this.seats = new WeakMap(); this.turn = 0; try { this.player = new Worker(new URL('./player.js', import.meta.url), { type: 'module' }); } catch { this.player = null; return; }
+    this.player.onerror = () => { this.player = null; };
+    this.player.onmessage = ({ data: { key, channels } }) => { const b = this.c.createBuffer(channels.length, channels[0].length, this.c.sampleRate); channels.forEach((d, i) => b.copyToChannel(d, i)); this.made.set(key, b); if (key === 'hall') this.verb.buffer = b; };
+    this.send('hall', { inst: 'hall' }); for (const m of ['lute', 'bass', 'fiddle', 'cello']) this.send(m, { inst: 'wood', m }); for (const inst of ['drum', 'snare', 'tap']) for (let take = 0; take < TAKES[inst]; take++) this.send(`${inst}/0/${take}`, { inst, m: 0, take });
+  }
+  /** Something the band has worked out, or null (and then it is asked for). */
+  send(key, what) { const b = this.made.get(key); if (b !== undefined) return b; if (this.player) { this.made.set(key, null); this.player.postMessage({ rate: this.c.sampleRate, key, ...what }); } return null; }
+  /** Its place in the room, and the wood around it, on the way to `to`. */
+  seat(inst, to) {
+    let all = this.seats.get(to); if (!all) this.seats.set(to, (all = {})); const wood = BODY[inst] ? this.made.get(BODY[inst]) : null, had = all[inst]; if (had && (had.wood || !wood)) return had.in;
+    const side = this.c.createStereoPanner(); side.pan.value = to === this.fx ? 0 : SEAT[inst] ?? 0; side.connect(to); let head = side; if (wood) { head = this.c.createConvolver(); head.normalize = false; head.buffer = wood; head.connect(side); } all[inst] = { in: head, wood: !!wood }; return head;
+  }
+  /** Plays `inst` as the band has it. False if they haven't yet. */
+  band(inst, m, t, d, v, to) {
+    const sung = inst === 'choir', base = sung ? m : inst === 'bell' ? m : Math.round(m / STEP) * STEP, long = sung ? Math.ceil(d * 4) / 4 : 0, take = this.turn++ % TAKES[inst], b = this.send(`${inst}/${base}/${sung ? long : take}`, { inst, m: base, take, long }); if (!b) return false;
+    const c = this.c, s = c.createBufferSource(), g = c.createGain(), loud = v * LOUD[inst], off = sung ? 0.35 : 0.05; s.buffer = b; s.playbackRate.value = 2 ** ((m - base) / 12); g.gain.setValueAtTime(loud, t); s.connect(g); g.connect(this.seat(inst, to)); s.start(t); if (sung || inst === 'low' || inst === 'bass') { g.gain.setTargetAtTime(0, t + d, off); s.stop(t + d + off * 7); } return true;
+  }
   /** A plucked string at one pitch, worked out once (Karplus and Strong's). */
   string(m, bright) {
     const base = Math.round(m / 5) * 5, key = `${base}/${bright}`; let b = this.strings.get(key); if (!b) { const c = this.c, sr = c.sampleRate, p = sr / hz(base), N = Math.floor(p), long = bright > 0.6 ? 2.4 : 1.7, n = Math.floor(sr * long); b = c.createBuffer(1, n, sr); const d = b.getChannelData(0), ring = new Float32Array(N + 1); let lp = 0; for (let i = 0; i <= N; i++) { lp += ((Math.random() * 2 - 1) - lp) * bright; ring[i] = lp * Math.sin((Math.PI * i) / N) ** 0.3; } let k = 0, peak = 0; const keep = Math.min(0.9985, 0.988 + base * 0.00006 + bright * 0.006); for (let i = 0; i < n; i++) { const a = ring[k], e = ring[(k + 1) % N]; d[i] = a; ring[k] = (a * 0.5 + e * 0.5) * keep; k = (k + 1) % N; peak = Math.max(peak, Math.abs(a)); } for (let i = 0; i < n; i++) d[i] = (d[i] / peak) * Math.min(1, (n - i) / (sr * 0.1)); b.base = base; b.tune = hz(base) / (sr / N); this.strings.set(key, b); }
@@ -33,6 +59,7 @@ export class Audio {
 
   /** One note of `inst` at `m` (a key's number) from time `t` for `d` seconds. */
   note(inst, m, t, d, v, to = this.music) {
+    if (this.player && has(inst) && this.band(inst, m, t, d, v, to)) return; to = this.seat(inst, to);
     const c = this.c, f = hz(m), end = t + d;
     switch (inst) {
       case 'pluck': case 'harp': case 'low': { const [b, r] = this.string(m, inst === 'harp' ? 0.85 : inst === 'low' ? 0.28 : 0.5), s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.playbackRate.value = r; g.gain.value = v * (inst === 'low' ? 1.5 : 1.15); s.connect(g); g.connect(to); s.start(t); if (inst === 'low') { g.gain.setTargetAtTime(0, end + 0.02, 0.05); s.stop(end + 0.4); } return; }
@@ -50,6 +77,7 @@ export class Audio {
     }
   }
   hit(kind, t, v, to = this.music) {
+    const b = this.made.get(`${kind}/0/${this.turn++ % (TAKES[kind] ?? 1)}`); if (b) { const s = this.c.createBufferSource(), g = this.c.createGain(); s.buffer = b; g.gain.value = v * LOUD[kind]; s.connect(g); g.connect(this.seat(kind, to)); s.start(t); return; }
     const c = this.c; if (kind === 'drum') { const g = this.gain(t, 0.002, v * 1.4, 0.02, 0.26, to), o = this.osc('sine', 130, t, t + 0.4, g); o.frequency.exponentialRampToValueAtTime(46, t + 0.14); this.noise(t, 0.03, this.filter('lowpass', 900, 0.7, this.gain(t, 0.001, v * 0.5, 0.005, 0.03, to))); }
     else if (kind === 'snare') { this.noise(t, 0.2, this.filter('bandpass', 1900, 0.6, this.gain(t, 0.001, v, 0.01, 0.13, to))); const o = this.osc('triangle', 210, t, t + 0.12, this.gain(t, 0.001, v * 0.5, 0.01, 0.07, to)); o.frequency.exponentialRampToValueAtTime(120, t + 0.08); }
     else if (kind === 'tap') this.noise(t, 0.06, this.filter('highpass', 5200, 0.7, this.gain(t, 0.001, v, 0.004, 0.04, to))); void c;
@@ -59,12 +87,14 @@ export class Audio {
   /** Changes to song `name`, letting go of the last. */
   play(name) {
     if (this.song?.name === name || this.wanted === name && !this.c) return; if (!this.c) { this.wanted = name; return; } const t = this.c.currentTime; if (this.song) { const g = this.song.g; g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.35); setTimeout(() => g.disconnect(), 2600); } this.song = null; const S = SONGS[name]; if (!S) return;
-    const g = this.c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(1, t + 0.5); g.connect(this.music); const parts = S.parts.map((p) => ({ ...p, read: p.tune ? read(p.tune) : null })); this.song = { name, S, g, parts, bar: 0, at: t + 0.12 }; this.ahead();
+    const g = this.c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(1, t + 0.5); g.connect(this.music); const parts = S.parts.map((p) => ({ ...p, read: p.tune ? read(p.tune) : null })); this.song = { name, S, g, parts, bar: 0, at: t + 0.12 }; this.rehearse(this.song); this.ahead();
   }
   ahead() {
     const s = this.song; if (!s || this.c.state !== 'running') { if (s) s.at = Math.max(s.at, this.c.currentTime + 0.1); return; } if (s.at < this.c.currentTime - 0.2) s.at = this.c.currentTime + 0.05;
     while (s.at < this.c.currentTime + 1.3) { this.bar(s); s.bar++; s.at += (60 / s.S.bpm) * s.S.beat; }
   }
+  /** Has every note of a song worked out before it is wanted, the first bars first. */
+  rehearse(s) { if (!this.player) return; const note = this.note, hit = this.hit, bar = s.bar; this.note = (inst, m, t, d) => { if (!has(inst)) return; const sung = inst === 'choir', base = sung || inst === 'bell' ? m : Math.round(m / STEP) * STEP, long = Math.ceil(d * 4) / 4; for (let take = 0; take < TAKES[inst]; take++) this.send(`${inst}/${base}/${sung ? long : take}`, { inst, m: base, take, long }); }; this.hit = () => {}; const n = Math.max(s.S.chords.length, ...s.parts.map((p) => s.S.chords.length * (p.in?.length ?? 1)), ...s.parts.map((p) => Math.ceil((p.read?.long ?? 0) / s.S.beat))); for (s.bar = 0; s.bar < n; s.bar++) this.bar(s); s.bar = bar; this.note = note; this.hit = hit; }
   chord(S, bar) { const d = S.chords[bar % S.chords.length] - 1; return d > 4 ? d - 7 : d; }
   bar(s) {
     const { S } = s, b = 60 / S.bpm, n = S.chords.length, pass = Math.floor(s.bar / n), root = this.chord(S, s.bar), P = (deg, oct = 0, sharp = 0) => pitch(S.key + oct * 12, S.scale, deg, sharp), human = () => (Math.random() - 0.5) * 0.012;

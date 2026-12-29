@@ -44,7 +44,7 @@ The game saves in the browser, at every step of the story, at every Mirror, and 
 - **Four heroes** from the first game, older: Bristle the wizard, Nix the thief, Patch the healer, and Kernel the warrior.
 - **Seven pigments**, one of them new, that mix into 21 effects; 38 arms, 23 garments, and 22 charms, all drawn as worn.
 - **45 foes**, 16 of them bosses: leeches, a duke with blue blood, a very old man who intends not to be, and a borrow checker who would like it back.
-- **26 pieces of music**, played as they are written, by the browser.
+- **26 pieces of music**, played as they are written, by the browser. The strings, bells, choir, drums, and the room they are in come from [madness-engine](https://github.com/h1ddenpr0cess20/madness-engine)’s sound synthesis.
 
 It is a comedy with paint-red blood in it: splashes, leeches, vampires, a barber, and one heart the size of a church. There is no gore beyond that.
 
