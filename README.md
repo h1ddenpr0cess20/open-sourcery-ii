@@ -9,7 +9,7 @@
 | ![The Bloodshot, a sleepless eye on a tower, over the camp at the Bleeding Edge](docs/pictures/bloodshot.jpg) | ![A blood moon breaking over a flying eye with bags under it](docs/pictures/moon.jpg) |
 | ![Vesper, the undersigned, who is an intern](docs/pictures/talk.jpg) | ![The Blood Bank, with a round vault door behind its columns](docs/pictures/bank.jpg) |
 
-You needn't have played the first one, but this gives away how it ends.
+You don't have to play the first one before this, but this gives away how it ends.
 
 ## Play
 
@@ -44,7 +44,8 @@ The game saves in the browser, at every step of the story, at every Mirror, and 
 - **Four heroes** from the first game, older: Bristle the wizard, Nix the thief, Patch the healer, and Kernel the warrior.
 - **Seven pigments**, one of them new, that mix into 21 effects; 38 arms, 23 garments, and 22 charms, all drawn as worn.
 - **45 foes**, 16 of them bosses: leeches, a duke with blue blood, a very old man who intends not to be, and a borrow checker who would like it back.
-- **26 pieces of music**, played as they are written, by the browser.
+- **26 pieces of music**, played as they are written, by the browser. The strings, bells, choir, drums, and the room they are in come from [madness-engine](https://github.com/h1ddenpr0cess20/madness-engine)’s sound synthesis.
+- **Voices** for the whole story, the townsfolk, and the bosses: 68 of them, all American. Everyone who was in the first game sounds the way they did there. They are AI-generated, with ElevenLabs. The settings have a slider for them, and the game plays the same without them.
 
 It is a comedy with paint-red blood in it: splashes, leeches, vampires, a barber, and one heart the size of a church. There is no gore beyond that.
 
@@ -56,7 +57,7 @@ The game was written, painted, and scored in code by Claude, which is made by An
 
 ## How it is made
 
-There are no image, sound, or model files to load. It is all drawn from code, over the figure from [madness-engine](https://github.com/h1ddenpr0cess20/madness-engine), Paint Guy, whose brushwork sets the style for everything else.
+The voices aside, there are no image, sound, or model files to load. It is all drawn from code, over the figure from [madness-engine](https://github.com/h1ddenpr0cess20/madness-engine), Paint Guy, whose brushwork sets the style for everything else.
 
 | | |
 |---|---|
@@ -66,12 +67,15 @@ There are no image, sound, or model files to load. It is all drawn from code, ov
 | `src/battle` | The rules of a fight (`engine.js`, plain logic), and the stage that acts them out |
 | `src/fx` | Spells |
 | `src/story` | The script, as plain text stage directions |
-| `src/audio` | The songs and the instruments |
+| `src/audio` | The songs, the instruments, and the player for the voices |
+| `scripts/dub.mjs`, `scripts/dub` | Records the voices: who is cast as whom, and how each line is said |
 | `src/core`, `src/field`, `src/ui` | The game itself, walking about, and the books and menus |
 
 ```bash
 npm test
 ```
+
+**When a line changes, its voice is out of date**, and it is only read until it is recorded again: `node scripts/dub.mjs --dry` lists what is new and what it will cost, and `node scripts/dub.mjs` records just that (it needs an `ELEVENLABS_API_KEY`). A test fails until it is done. To put the game on a host that would rather not have a thousand small files, run `node scripts/pack-voices.mjs` after `npm run build`: it joins the voices into packs of about 1 MB. All text is in American English.
 
 The tests check that everything in the story can be walked to, that everyone in it exists, that fights at each level can be won, and that no tune drops a beat. `node scripts/playthrough.cjs 0 56` (with `npm run dev` going, and Playwright about) plays the whole story by itself, and `node scripts/pad.cjs` plays the start, the books, a shop, and a fight with nothing but a made-up controller.
 

@@ -55,7 +55,7 @@ export const SKILLS = Object.fromEntries([
   s('badblood', 'Hold a Grudge', 'nix', 17, 0, { kind: 'phys', pig: 'bld', pow: 2.3, vein: 0.12, pierce: true, fx: 'quick', note: 'Kept warm since the spring, and served cold.' }),
 
   // ——— Patch
-  s('tourniquet', 'Tourniquet', 'patch', 5, 5, { kind: 'help', to: 'ally', gift: { id: 'clot', turns: 5 }, wait: 0.6, fx: 'cure', note: 'Tight, and then a bit tighter, and then a biscuit.' }),
+  s('tourniquet', 'Tourniquet', 'patch', 5, 5, { kind: 'help', to: 'ally', gift: { id: 'clot', turns: 5 }, wait: 0.6, fx: 'cure', note: 'Tight, and then a little tighter, and then a cookie.' }),
   s('transfusion', 'Transfusion', 'patch', 11, 0, { kind: 'heal', to: 'ally', pow: 4.2, vein: 0.2, wait: 0.9, fx: 'heal', note: 'Arm to arm. It’s the oldest copy there is: you still have yours, mostly.' }),
   s('typeo', 'Universal Donor', 'patch', 23, 0, { kind: 'heal', to: 'party', pow: 3.2, vein: 0.28, cure: true, fx: 'healall', note: 'Type O, permissively licensed. Goes with anyone. Nobody ever asks what Patch can take.' }),
   s('hotfix', 'Hotfix', 'patch', 1, 5, { kind: 'heal', to: 'ally', pow: 2.4, wait: 0.85, fx: 'heal', note: 'Goes straight to production, which is you.' }),
