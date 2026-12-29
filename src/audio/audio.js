@@ -1,6 +1,8 @@
 /** Everything one hears, made on the spot: plucked strings, a flute, bowed strings, bells, a choir, drums, and the noises paint makes. The strings, bells, voices, drums and the room are the engine's (audio/instruments.js); until they have been worked out, and wherever they can't be, simpler ones stand in. */
 import { has, STEP, TAKES } from './instruments.js';
+import { speaker } from './key.js';
 import { SCALES, SONGS } from './songs.js';
+import { createVoice } from './voice.js';
 
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 /** Reads a tune (audio/songs.js) into [beat, degree, length], and how long it is. */
@@ -18,16 +20,22 @@ const BODY = { pluck: 'lute', harp: 'lute', low: 'lute', bass: 'bass', fiddle: '
 const LOUD = { pluck: 1.12, harp: 0.65, low: 1.75, bass: 3.6, choir: 1.05, bell: 0.8, drum: 1.6, snare: 0.45, tap: 2 };
 
 export class Audio {
-  constructor() { this.volume = { music: 0.7, sound: 0.8 }; this.song = null; this.wanted = null; this.voices = 0; }
+  constructor() { this.volume = { music: 0.7, sound: 0.8, voice: 0.9 }; this.under = false; this.song = null; this.wanted = null; this.voices = 0; }
   /** Only a gesture may start it. */
   start() {
     if (this.c) { this.c.resume?.(); return; } const AC = globalThis.AudioContext ?? globalThis.webkitAudioContext; if (!AC) return; try { this.c = new AC(); } catch { return; }
     const c = this.c; this.out = c.createDynamicsCompressor(); this.out.threshold.value = -14; this.out.ratio.value = 5; this.out.connect(c.destination); this.music = c.createGain(); this.fx = c.createGain(); this.music.connect(this.out); this.fx.connect(this.out);
     const long = 2.6, n = Math.floor(c.sampleRate * long), ir = c.createBuffer(2, n, c.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); let lp = 0; for (let i = 0; i < n; i++) { const t = i / n; lp += ((Math.random() * 2 - 1) - lp) * (0.55 - 0.45 * t); d[i] = lp * (1 - t) ** 3.2; } } this.verb = c.createConvolver(); this.verb.buffer = ir; const wet = c.createGain(); wet.gain.value = 0.55; this.verb.connect(wet); wet.connect(this.out);
     this.musicVerb = c.createGain(); this.musicVerb.gain.value = 0.42; this.music.connect(this.musicVerb); this.musicVerb.connect(this.verb); this.fxVerb = c.createGain(); this.fxVerb.gain.value = 0.3; this.fx.connect(this.fxVerb); this.fxVerb.connect(this.verb);
-    const w = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = w.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this.white = w; this.strings = new Map(); this.hire(); this.level(); if (this.wanted) { const s = this.wanted; this.wanted = null; this.play(s); } this.timer = setInterval(() => this.ahead(), 110);
+    const w = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = w.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this.white = w; this.strings = new Map(); this.hire(); this.speech = c.createGain(); this.speech.connect(c.destination); this.voice = createVoice({ ctx: c, out: this.speech, from: `${import.meta.env?.BASE_URL ?? '/'}voices/`, duck: (on) => { this.under = on; this.level(); } }); this.level(); if (this.wanted) { const s = this.wanted; this.wanted = null; this.play(s); } this.timer = setInterval(() => this.ahead(), 110);
   }
-  level() { if (!this.c) return; this.music.gain.setTargetAtTime(this.volume.music * 0.42, this.c.currentTime, 0.1); this.fx.gain.setTargetAtTime(this.volume.sound * 1.7, this.c.currentTime, 0.05); }
+  level() { if (!this.c) return; this.music.gain.setTargetAtTime(this.volume.music * (this.under ? 0.17 : 0.42), this.c.currentTime, this.under ? 0.1 : 0.45); this.speech.gain.setTargetAtTime(this.volume.voice, this.c.currentTime, 0.05); this.fx.gain.setTargetAtTime(this.volume.sound * 1.7, this.c.currentTime, 0.05); }
+  /** The recording of `who` saying `words`, ready to begin, or null: nobody ever waits long for one. */
+  async spoken(who, words) { return this.c && this.volume.voice > 0 ? this.voice.ready(who, words) : null; }
+  /** These are about to be said: [[who, words], ...]. */
+  expect(lines) { if (this.c && this.volume.voice > 0) void this.voice.expect(lines); }
+  /** Called out in the middle of a fight. */
+  shout(id, words) { if (this.c && this.volume.voice > 0) this.voice.shout(speaker(id), words); }
   /** Sends for the band. */
   hire() {
     this.made = new Map(); this.seats = new WeakMap(); this.turn = 0; try { this.player = new Worker(new URL('./player.js', import.meta.url), { type: 'module' }); } catch { this.player = null; return; }
@@ -125,6 +133,7 @@ export class Audio {
     }
   }
   sound(name, arg) {
+    if (name === 'shout') { this.shout(arg.id, arg.text); return; }
     if (!this.c || this.c.state !== 'running' || this.volume.sound <= 0) return; const t = this.c.currentTime + 0.005, n = (m, at = 0, d = 0.2, v = 0.16, i = 'bell') => this.note(i, m, t + at, d, v, this.fx);
     if (name.startsWith('voice:')) { const id = name.slice(6); let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 997; const base = 52 + (h % 20), type = ['triangle', 'sine', 'square', 'triangle'][h % 4]; this.tone(t, base + Math.random() * 4, 0.045, type === 'square' ? 0.02 : 0.05, type); return; }
     switch (name) {
@@ -136,7 +145,7 @@ export class Audio {
       case 'miss': this.sweep(t, 0.16, 0.14, 1200, 3600, { q: 1.4 }); return; case 'tick': this.sweep(t, 0.2, 0.14, 700, 300, { q: 1.5 }); return; case 'ko': this.sweep(t, 0.9, arg?.boss ? 0.45 : 0.24, 1300, 90, { type: 'lowpass', q: 1.5 }); if (arg?.side === 'party') this.tone(t, 60, 0.8, 0.12, 'triangle', 41); return;
       case 'raise': case 'good': [0, 5, 9, 12].forEach((k, i) => n(72 + k, i * 0.05, 0.3, 0.07)); return; case 'bad': this.tone(t, 63, 0.3, 0.07, 'triangle', 57); return; case 'soaked': this.sweep(t, 0.7, 0.42, 3000, 160, { q: 0.6, a: 0.004 }); this.hit('drum', t, 0.5, this.fx); n(57, 0, 0.8, 0.14); return;
       case 'vein': this.tone(t, 40, 0.16, 0.26, 'sine', 30); this.tone(t + 0.16, 38, 0.16, 0.18, 'sine', 28); return; case 'count': n(60 + 3 * (arg ?? 0), 0, 0.5, 0.13); this.hit('tap', t, 0.2, this.fx); return;
-      case 'phase': this.tone(t, 38, 1.4, 0.34, 'sawtooth', 30); this.sweep(t, 1.2, 0.3, 200, 1800, { q: 1 }); return; case 'join': this.sweep(t, 0.3, 0.2, 300, 1300); return; case 'coin': n(88, 0, 0.1, 0.09); n(95, 0.06, 0.3, 0.09); return; case 'item': this.sweep(t, 0.2, 0.14, 1800, 4200); n(79, 0.06, 0.2, 0.07); return; case 'say': return;
+      case 'phase': this.tone(t, 38, 1.4, 0.34, 'sawtooth', 30); this.sweep(t, 1.2, 0.3, 200, 1800, { q: 1 }); return; case 'join': this.sweep(t, 0.3, 0.2, 300, 1300); return; case 'coin': n(88, 0, 0.1, 0.09); n(95, 0.06, 0.3, 0.09); return; case 'item': this.sweep(t, 0.2, 0.14, 1800, 4200); n(79, 0.06, 0.2, 0.07); return;
       case 'step': this.sweep(t, 0.07, arg === 'water' ? 0.09 : 0.045, arg === 'stone' ? 900 : arg === 'water' ? 1800 : 420, arg === 'stone' ? 500 : 260, { q: 1, a: 0.004 }); return; case 'splash': this.sweep(t, 0.6, 0.3, 2600, 300, { q: 0.6, a: 0.01 }); return;
       case 'chest': [0, 4, 7, 12, 16].forEach((k, i) => this.note('harp', 62 + k, t + i * 0.07, 0.7, 0.24, this.fx)); return; case 'found': [0, 7, 12, 19].forEach((k, i) => n(74 + k, i * 0.09, 0.8, 0.10)); return; case 'save': [0, 2, 7, 9, 14].forEach((k, i) => n(69 + k, i * 0.12, 1, 0.11)); return; case 'level': [0, 4, 7, 12, 7, 12, 16].forEach((k, i) => this.note('harp', 62 + k, t + i * 0.08, 0.8, 0.26, this.fx)); return;
       case 'quest': [0, 7, 5, 12].forEach((k, i) => this.note('harp', 62 + k, t + i * 0.12, 0.8, 0.22, this.fx)); return; case 'buy': n(83, 0, 0.1, 0.08); n(88, 0.07, 0.2, 0.08); n(95, 0.14, 0.3, 0.06); return; case 'ambush': this.sweep(t, 0.7, 0.4, 260, 3800, { q: 0.7, a: 0.35 }); this.hit('drum', t + 0.5, 0.6, this.fx); return;
