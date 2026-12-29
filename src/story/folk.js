@@ -9,7 +9,7 @@ export const FOLK = {
     ['farmer', 'Goatherd', 'A man asked if I’d try a new thing, very early, no promises. The goat signed.', 'It’s zero-point-zero-point-*nine* now. The goat left it a review.'],
   ],
   clotted: [
-    ['farmer', 'Dairyman', 'Jam, and *then* cream. I won’t discuss it. I lost a brother over it.', 'My brother came around. He says it’s cream first. I gave him a scone and we *didn’t look* at it.'],
+    ['farmer', 'Dairyman', 'Butter, and *then* jelly. I won’t discuss it. I lost a brother over it.', 'My brother came around. He says it’s jelly first. I made him some toast, and we *didn’t look* at it.'],
     ['elder', 'Grandpa Cudd', 'I’ve been bled every Monday since March. I’m so thin, I got mailed by mistake.', 'Colors! I forgot my own *hands* were pink!'],
     ['clerk', 'Line Marshal', 'Sleeves up. Have you been bled before? Would you like to rate it?', 'I’ve got nothing to marshal. I formed a very short line on my own. It’s restful.'],
     ['smith', 'Razor-grinder', 'Business has never been better, and I feel sick about it.', 'I do scissors now. Nobody ever screamed at *scissors*.'],
@@ -66,6 +66,9 @@ export const FOLK = {
   ],
   heart: [],
 };
+/** Who of them are women, and who is old: they are drawn as it (field.js), and cast as it (scripts/dub/cast.mjs). */
+export const WOMEN = new Set(['Bee', 'Mrs. Farthing', 'Oyster-wife', 'Song-maker', 'Blood, of Blood', 'Night Nurse', 'Net-mender', 'Brand Associate', 'Schoolteacher', 'Poet, Resting', 'Benchmark Runner', 'Wellness Person', 'Sexton’s Daughter', 'Eye-watcher', 'Former Hex-writer']);
+export const OLD = new Set(['Miller', 'Goatherd', 'Grandpa Cudd', 'Gravedigger', 'Old Tam', 'Minute-keeper', 'Brother Phlegm', 'Mrs. Farthing', 'Oyster-wife', 'Song-maker']);
 /** What each sort of person wears, and in what colors. */
 export const DRESS = {
   farmer: { wear: [['vest'], ['strawHat'], ['pads']], look: [{ shirt: '#c8a070', trousers: '#6a5a44' }, { shirt: '#8a9a6a', trousers: '#5a4a3a' }, { shirt: '#b87058', trousers: '#5a5a4a' }, { shirt: '#7a90a8', trousers: '#5f5040' }] },
